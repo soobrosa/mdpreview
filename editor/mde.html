@@ -393,6 +393,13 @@ if (!hm && !pw) {
   else { load(SAMPLE, 'sample.md', false); say('Sample text loaded · open your own .md file'); }
 }
 
+// Native-app bridge: the Mac shell injects documents and reads the Markdown
+// through this API; the browser path ignores it.
+window.mde = {
+  load: (n, md) => { try { load(md, n, true); } catch (e) {} },
+  markdown: () => joined(),
+  onSave: null,   // the app sets this; save() calls it instead of downloading
+};
 $('#bSave').textContent = standalone ? 'Save' : 'Copy .md';
 if (!standalone && claude.use) claude.use('downloads').then(d => { downloads = d; if (d) $('#bSave').textContent = 'Save copy'; else $('#bSave').title = 'Copies the Markdown; paste it into your file'; }).catch(() => {});
 }

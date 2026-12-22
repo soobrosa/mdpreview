@@ -24,3 +24,13 @@ plutil -insert CFBundleDocumentTypes -json \
 
 echo "Built $APP"
 echo "Install with: cp -R 'build/MD Preview.app' ~/Applications/"
+
+# --- Native WKWebView app (docs/mac-app-plan.md M1) -------------------------
+MAC_APP="build/MD Preview Mac.app"
+mkdir -p "$MAC_APP/Contents/MacOS" "$MAC_APP/Contents/Resources/editor"
+swiftc mac/main.swift -o "$MAC_APP/Contents/MacOS/MD Preview" -O
+cp editor/mde.html "$MAC_APP/Contents/Resources/editor/mde.html"
+cp mac/Info.plist "$MAC_APP/Contents/Info.plist"
+codesign --force -s - "$MAC_APP" 2>/dev/null
+echo "Built $MAC_APP"
+echo "Try: open '$MAC_APP' --args   # then: open -a 'MD Preview Mac' notes.md"
