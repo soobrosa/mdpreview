@@ -30,6 +30,7 @@ MAC_APP="build/MD Preview Mac.app"
 mkdir -p "$MAC_APP/Contents/MacOS" "$MAC_APP/Contents/Resources/editor"
 swiftc mac/main.swift -o "$MAC_APP/Contents/MacOS/MD Preview" -O
 cp editor/mde.html "$MAC_APP/Contents/Resources/editor/mde.html"
+cp mac/Assets/AppIcon.icns "$MAC_APP/Contents/Resources/AppIcon.icns"
 cp mac/Info.plist "$MAC_APP/Contents/Info.plist"
 codesign --force -s - "$MAC_APP" 2>/dev/null
 echo "Built $MAC_APP"

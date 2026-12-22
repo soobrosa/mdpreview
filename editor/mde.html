@@ -285,6 +285,12 @@ function didSave(f) { dirty = false; changed(); dirty = false; status(); say('Sa
 async function save() {
   if (editing >= 0) commit();
   if (!blocks.length) return;
+  // Native app: hand the document to the shell; it shows the overwrite
+  // alert and writes the file, then calls window.mde.saved().
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.mde) {
+    window.webkit.messageHandlers.mde.postMessage({ kind: 'save', name, md: joined() });
+    return;
+  }
   if (!confirm(`Do you want to overwrite ${name}?`)) return say('Save cancelled');
   const blob = new Blob([joined()], { type: 'text/markdown' });
   if (downloads) {
@@ -398,7 +404,12 @@ if (!hm && !pw) {
 window.mde = {
   load: (n, md) => { try { load(md, n, true); } catch (e) {} },
   markdown: () => joined(),
-  onSave: null,   // the app sets this; save() calls it instead of downloading
+  save: () => save(),
+  saved: (ok, n) => {
+    if (ok) { dirty = false; changed(); dirty = false; status(); say('Saved ' + n); }
+    else say('Save cancelled');
+  },
+  onSave: null,   // unused since the messageHandlers bridge; kept for compat
 };
 $('#bSave').textContent = standalone ? 'Save' : 'Copy .md';
 if (!standalone && claude.use) claude.use('downloads').then(d => { downloads = d; if (d) $('#bSave').textContent = 'Save copy'; else $('#bSave').title = 'Copies the Markdown; paste it into your file'; }).catch(() => {});

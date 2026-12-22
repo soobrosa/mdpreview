@@ -1,6 +1,23 @@
 # Plan: MD Preview as a real Mac app
 
-Status: proposal. The current setup (AppleScript droplet + bash helper + Safari tab) works;
+Status: **M1–M3 shipped** (native shell, native save/open, icon + install as
+`~/Applications/MD Preview.app`, which replaced the droplet). Remaining: M4
+polish. The droplet sources stay in `app/` as the legacy browser path.
+
+## Shipped
+
+- **M1** — `mac/main.swift`: WKWebView window, bundled editor, in-memory
+  injection via `window.mde.load`, persistent localStorage, window frame
+  autosaved.
+- **M2** — `⌘S` walks editor `save()` → `webkit.messageHandlers.mde` →
+  native overwrite alert → write to the opened file's real path; `⌘O` native
+  open panel. Headless smoke test: `MDPREVIEW_SELFTEST=<file>` runs the full
+  editor→native save loop with no dialogs.
+- **M3** — `mac/Assets/AppIcon.icns`, bundle registration (Alternate handler),
+  installed as `~/Applications/MD Preview.app`.
+
+Status: proposal for the remaining work; see M4 at the bottom. The current
+setup (AppleScript droplet + bash helper + Safari tab) works;
 this plan replaces the Safari tab with a proper app window and removes the Desktop
 dependency. See the repo layout in the README.
 
