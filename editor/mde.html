@@ -27,6 +27,11 @@ button:hover{border-color:var(--mute)}button:focus-visible{outline:2px solid var
 .topzone{position:fixed;top:0;left:0;right:0;height:16px;z-index:6}
 .top{position:fixed;top:0;left:0;right:0;z-index:5;transform:translateY(-100%);transition:transform .16s ease;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--rule)}
 .topzone:hover~.top,.top:hover,.top:focus-within{transform:none}
+.thint{position:fixed;top:22px;left:50%;transform:translateX(-50%);z-index:4;min-height:0;font-size:13px;color:var(--mute);background:color-mix(in srgb,var(--paper) 88%,transparent);border:1px solid var(--rule);border-radius:99px;padding:4px 14px;cursor:pointer;backdrop-filter:blur(6px);transition:opacity .2s}
+.thint:hover{border-color:var(--mute);color:var(--ink)}
+.thint kbd{font-size:12px}
+.topzone:hover~.thint{opacity:0}
+body.helpshown .thint{display:none}
 .top .in{max-width:1240px;margin:0 auto;padding:10px max(3vw,14px);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .fname{font-weight:600;font-size:15px;margin-right:auto;display:flex;align-items:baseline;gap:8px;overflow:hidden}
 .fname span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -34,6 +39,7 @@ button:hover{border-color:var(--mute)}button:focus-visible{outline:2px solid var
 button.pri{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#0b0f24)}
 </style>
 <div class="topzone" aria-hidden="true"></div>
+<button class="thint" type="button" title="Show or hide the key reference (Tab)"><kbd>Tab</kbd> for help</button>
 <header class="top"><div class="in">
   <div class="fname"><span id="fname">untitled.md</span><small id="dirty"></small></div>
   <button id="bOpen" title="Open a .md file (Ctrl+O)">Open</button>
@@ -315,6 +321,8 @@ doc.addEventListener('mousedown', e => {
 });
 doc.addEventListener('dblclick', e => { if (!e.target.closest('textarea') && e.target.closest('.b')) edit(); });
 
+function toggleHelp() { $('#help').classList.toggle('show'); document.body.classList.toggle('helpshown'); }
+
 document.addEventListener('keydown', e => {
   const k = e.key, mod = e.ctrlKey || e.metaKey;
   if (editing >= 0) {
@@ -331,7 +339,7 @@ document.addEventListener('keydown', e => {
     else if (l === 's') save(); else if (l === 'o') $('#file').click(); else return;
     e.preventDefault(); return;
   }
-  if (k === 'Tab' && !e.shiftKey) { e.preventDefault(); $('#help').classList.toggle('show'); return; }
+  if (k === 'Tab' && !e.shiftKey) { e.preventDefault(); toggleHelp(); return; }
   if (e.target.tagName === 'BUTTON' && (k === 'Enter' || k === ' ')) return;
   const alt = e.altKey;
   if (!alt && e.shiftKey && (k === 'ArrowDown' || k === 'ArrowUp')) { e.preventDefault(); return setSel(sel + (k === 'ArrowDown' ? 5 : -5)); }
@@ -342,7 +350,7 @@ document.addEventListener('keydown', e => {
     Delete: del, Backspace: del, d: del, x: del,
     Enter: edit, e: edit, F2: edit, i: edit,
     o: () => insert(true), O: () => insert(false), y: dup, m: merge,
-    u: doUndo, U: doRedo, '?': () => $('#help').classList.toggle('show')
+    u: doUndo, U: doRedo, '?': toggleHelp
   };
   const f = map[k]; if (!f) return; e.preventDefault(); f();
 });
@@ -352,7 +360,8 @@ $('#file').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; }
 $('#bUndo').onclick = doUndo; $('#bRedo').onclick = doRedo;
 $('#bCopy').onclick = () => copyText(joined(), 'Markdown');
 $('#bSave').onclick = save;
-$('#bKeys').onclick = () => $('#help').classList.toggle('show');
+$('#bKeys').onclick = toggleHelp;
+$('.thint').onclick = toggleHelp;
 addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drop'); });
 addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drop'); });
 addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('drop'); openFile(e.dataTransfer.files[0]); });
