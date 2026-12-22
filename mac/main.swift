@@ -5,18 +5,23 @@
 //     NSAlert overwrite confirm -> write to the opened file's real path;
 //     Cmd+O shows a native open panel. A menu bar exists so Cmd+O/Cmd+S are
 //     intercepted before the web layer (other shortcuts reach the page).
+// M4: the editor reports doc/dirty state; closing or quitting with unsaved
+//     edits shows a native Save/Cancel/Don't Save panel; File > New (Cmd+N)
+//     starts an untitled doc; reopen events update the running window.
 // MDPREVIEW_SELFTEST=<path>: headless smoke test — inject the file, save it
 //     back through the full editor->native loop, exit 0/1. No dialogs shown.
 import AppKit
 import WebKit
 import UniformTypeIdentifiers
 
-final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler {
+final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler, NSWindowDelegate {
     private var window: NSWindow!
     private var webView: WKWebView!
     private var pending: [(name: String, md: String)] = []
     private var ready = false
     private var openURL: URL?
+    private var dirty = false
+    private var currentName = "untitled.md"
     private let selftestPath = ProcessInfo.processInfo.environment["MDPREVIEW_SELFTEST"]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -33,9 +38,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
         window.contentView = webView
-        window.title = "MD Preview"
+        window.title = currentName
         window.minSize = NSSize(width: 640, height: 420)
         window.setFrameAutosaveName("MDPreviewMainWindow")
+        window.delegate = self
         window.makeKeyAndOrderFront(nil)
 
         if let url = Bundle.main.url(forResource: "mde", withExtension: "html", subdirectory: "editor") {
@@ -64,12 +70,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
         let fileItem = NSMenuItem()
         let fileMenu = NSMenu(title: "File")
+        fileMenu.addItem(withTitle: "New", action: #selector(newDocument), keyEquivalent: "n")
         fileMenu.addItem(withTitle: "Open…", action: #selector(showOpenPanel), keyEquivalent: "o")
+        fileMenu.addItem(NSMenuItem.separator())
         fileMenu.addItem(withTitle: "Save", action: #selector(saveFromMenu), keyEquivalent: "s")
         fileItem.submenu = fileMenu
         main.addItem(fileItem)
 
         NSApp.mainMenu = main
+    }
+
+    @objc private func newDocument() {
+        openURL = nil
+        webView.evaluateJavaScript("window.mde.new()", completionHandler: nil)
     }
 
     @objc private func saveFromMenu() {
@@ -82,23 +95,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         panel.beginSheetModal(for: window) { resp in
             guard resp == .OK, let url = panel.url,
                   let md = try? String(contentsOf: url, encoding: .utf8) else { return }
-            self.openURL = url
-            self.pending.append((url.lastPathComponent, md))
-            self.flushPending()
+            self.inject(name: url.lastPathComponent, md: md, url: url)
         }
     }
 
-    // MARK: open events
+    // MARK: open events (Finder, `open -a`, repeat launches)
 
     func application(_ sender: NSApplication, open urls: [URL]) {
         for url in urls where ["md", "markdown", "txt"].contains(url.pathExtension.lowercased()) {
             if let md = try? String(contentsOf: url, encoding: .utf8) {
-                openURL = url
-                pending.append((url.lastPathComponent, md))
+                inject(name: url.lastPathComponent, md: md, url: url)
             } else {
                 NSLog("mdpreview: could not read \(url.lastPathComponent)")
             }
         }
+        // The odoc event can arrive during finish-launching, before the window
+        // exists (this crashed as an implicit-unwrap trap once already).
+        if window != nil {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        flushPending()
+    }
+
+    private func inject(name: String, md: String, url: URL?) {
+        openURL = url
+        pending.append((name, md))
         flushPending()
     }
 
@@ -136,19 +158,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                        md: body["md"] as? String ?? "")
         case "open":
             showOpenPanel()
+        case "doc":
+            if let n = body["name"] as? String { currentName = n }
+            dirty = body["dirty"] as? Bool ?? false
+            syncTitle()
+        case "dirty":
+            dirty = body["dirty"] as? Bool ?? true
+            syncTitle()
         default:
             break
         }
     }
 
-    private func nativeSave(name: String, md: String) {
+    private func syncTitle() {
+        window.title = dirty ? "\(currentName) — Edited" : currentName
+    }
+
+    private func nativeSave(name: String, md: String, confirm: Bool = true, thenClose: Bool = false) {
         let write: (URL) -> Void = { url in
             do {
                 try md.data(using: .utf8)?.write(to: url)
                 self.openURL = url
+                self.currentName = url.lastPathComponent
+                self.dirty = false
+                self.syncTitle()
                 NSLog("mdpreview: saved \(md.count) chars to \(url.path)")
-                self.webView.evaluateJavaScript("window.mde.saved(true, \(AppDelegate.jsString(url.lastPathComponent)))", completionHandler: nil)
+                self.webView.evaluateJavaScript("window.mde.saved(true, \(Self.jsString(url.lastPathComponent)))", completionHandler: nil)
                 if self.selftestPath != nil { exit(0) }
+                if thenClose { self.window.close() }
             } catch {
                 NSLog("mdpreview: save failed: \(error)")
                 self.webView.evaluateJavaScript("window.mde.saved(false, '')", completionHandler: nil)
@@ -160,7 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             write(URL(fileURLWithPath: selftestPath!))
             return
         }
-        if let url = openURL {
+        if confirm, let url = openURL {
             let alert = NSAlert()
             alert.messageText = "Do you want to overwrite \(url.lastPathComponent)?"
             alert.informativeText = url.path
@@ -172,6 +209,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             } else {
                 webView.evaluateJavaScript("window.mde.saved(false, '')", completionHandler: nil)
             }
+        } else if let url = openURL, !confirm {
+            write(url)
         } else {
             let panel = NSSavePanel()
             panel.nameFieldStringValue = name
@@ -180,6 +219,90 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 if resp == .OK, let url = panel.url { write(url) }
                 else { self.webView.evaluateJavaScript("window.mde.saved(false, '')", completionHandler: nil) }
             }
+        }
+    }
+
+    // MARK: close / quit with unsaved edits
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard dirty, selftestPath == nil else { return true }
+        return handleUnsaved()
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard dirty, selftestPath == nil else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "Do you want to save the changes to \(openURL?.lastPathComponent ?? currentName)?"
+        alert.informativeText = "Your changes will be lost if you don't save them."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Don't Save")
+        alert.buttons[0].keyEquivalent = "\r"
+        alert.buttons[1].keyEquivalent = "\u{1b}"
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:      // Save, then quit
+            webView.evaluateJavaScript("window.mde.markdown()") { result, _ in
+                let md = result as? String ?? ""
+                if let url = self.openURL {
+                    try? md.data(using: .utf8)?.write(to: url)
+                    self.dirty = false
+                    self.syncTitle()
+                    sender.reply(toApplicationShouldTerminate: true)
+                } else {
+                    sender.reply(toApplicationShouldTerminate: false)
+                }
+            }
+            return .terminateLater
+        case .alertThirdButtonReturn:      // Don't Save
+            return .terminateNow
+        default:                           // Cancel
+            return .terminateCancel
+        }
+    }
+
+    private func handleUnsaved() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Do you want to save the changes to \(openURL?.lastPathComponent ?? currentName)?"
+        alert.informativeText = "Your changes will be lost if you don't save them."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Don't Save")
+        alert.buttons[0].keyEquivalent = "\r"
+        alert.buttons[1].keyEquivalent = "\u{1b}"
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:      // Save, then close
+            webView.evaluateJavaScript("window.mde.markdown()") { result, _ in
+                let md = result as? String ?? ""
+                if let url = self.openURL {
+                    self.nativeSave(name: self.currentName, md: md, confirm: false, thenClose: true)
+                } else {
+                    let panel = NSSavePanel()
+                    panel.nameFieldStringValue = self.currentName
+                    panel.allowedContentTypes = [.markdown]
+                    panel.beginSheetModal(for: self.window) { resp in
+                        guard resp == .OK, let url = panel.url else { return }
+                        do {
+                            try md.data(using: .utf8)?.write(to: url)
+                            self.openURL = url
+                            self.currentName = url.lastPathComponent
+                            self.dirty = false
+                            self.syncTitle()
+                            self.webView.evaluateJavaScript("window.mde.saved(true, \(AppDelegate.jsString(url.lastPathComponent)))", completionHandler: nil)
+                            self.window.close()
+                        } catch {
+                            NSLog("mdpreview: save failed: \(error)")
+                        }
+                    }
+                }
+            }
+            return false
+        case .alertThirdButtonReturn:      // Don't Save
+            dirty = false
+            return true
+        default:                           // Cancel
+            return false
         }
     }
 

@@ -231,7 +231,10 @@ function status() {
 let msgT; function say(t) { $('#msg').textContent = t; clearTimeout(msgT); msgT = setTimeout(() => $('#msg').textContent = '', 2600); }
 
 let saveT;
-function changed() { dirty = true; clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify({ name, md: joined(), dirty })); } catch (e) {} }, 300); }
+const native = () => window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.mde;
+const post = m => { if (native()) window.webkit.messageHandlers.mde.postMessage(m); };
+function persist() { try { localStorage.setItem(KEY, JSON.stringify({ name, md: joined(), dirty })); } catch (e) {} }
+function changed() { dirty = true; clearTimeout(saveT); saveT = setTimeout(persist, 300); post({ kind: 'dirty', dirty: true }); }
 function snap() { undo.push({ b: blocks.slice(), s: sel }); if (undo.length > 300) undo.shift(); redo.length = 0; }
 function doUndo() { if (!undo.length) return say('Nothing to undo'); redo.push({ b: blocks.slice(), s: sel }); const x = undo.pop(); blocks = x.b; sel = x.s; changed(); render(); say('Undone'); }
 function doRedo() { if (!redo.length) return say('Nothing to redo'); undo.push({ b: blocks.slice(), s: sel }); const x = redo.pop(); blocks = x.b; sel = x.s; changed(); render(); say('Redone'); }
@@ -281,7 +284,7 @@ async function copyText(t, what) {
   catch (e) { say('Copy was blocked by the browser'); }
 }
 const standalone = !(window.claude && claude.use);
-function didSave(f) { dirty = false; changed(); dirty = false; status(); say('Saved ' + f); }
+function didSave(f) { dirty = false; persist(); status(); say('Saved ' + f); post({ kind: 'dirty', dirty: false }); }
 async function save() {
   if (editing >= 0) commit();
   if (!blocks.length) return;
@@ -314,6 +317,7 @@ async function save() {
 function load(md, fname, fromFile) {
   blocks = split(md); sel = 0; editing = -1; undo.length = 0; redo.length = 0; name = fname || 'untitled.md'; dirty = false;
   if (fromFile) { try { localStorage.setItem(KEY, JSON.stringify({ name, md: joined(), dirty: false })); } catch (e) {} }
+  post({ kind: 'doc', name, dirty: false });
   render(); doc.focus({ preventScroll: true });
 }
 function openFile(f) {
@@ -403,12 +407,10 @@ if (!hm && !pw) {
 // through this API; the browser path ignores it.
 window.mde = {
   load: (n, md) => { try { load(md, n, true); } catch (e) {} },
+  new: () => { try { load('', 'untitled.md', true); } catch (e) {} },
   markdown: () => joined(),
   save: () => save(),
-  saved: (ok, n) => {
-    if (ok) { dirty = false; changed(); dirty = false; status(); say('Saved ' + n); }
-    else say('Save cancelled');
-  },
+  saved: (ok, n) => { ok ? didSave(n) : say('Save cancelled'); },
   onSave: null,   // unused since the messageHandlers bridge; kept for compat
 };
 $('#bSave').textContent = standalone ? 'Save' : 'Copy .md';

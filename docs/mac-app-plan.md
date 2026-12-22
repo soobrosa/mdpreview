@@ -1,8 +1,8 @@
 # Plan: MD Preview as a real Mac app
 
-Status: **M1–M3 shipped** (native shell, native save/open, icon + install as
-`~/Applications/MD Preview.app`, which replaced the droplet). Remaining: M4
-polish. The droplet sources stay in `app/` as the legacy browser path.
+Status: **M1–M4 shipped** — the native app is the primary MD Preview
+(`~/Applications/MD Preview.app`); the droplet sources stay in `app/` as the
+legacy browser path. See "Shipped" below for what each milestone delivered.
 
 ## Shipped
 
