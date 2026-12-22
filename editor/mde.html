@@ -82,7 +82,7 @@ button.pri{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#
 aside{display:none;font-size:14px}
 aside h2{font-size:15px;font-weight:600;margin:0 0 10px}
 aside dl{display:grid;grid-template-columns:auto 1fr;gap:7px 12px;margin:0 0 18px;align-items:baseline}
-aside dt{display:flex;gap:4px;flex-wrap:wrap;width:92px}aside dd{margin:0;color:var(--mute)}
+aside dt{display:flex;gap:4px;flex-wrap:wrap;width:102px}aside dt span{display:flex;gap:4px}aside dd{margin:0;color:var(--mute)}
 aside p{color:var(--mute);margin:0;font-size:13.5px}
 @media(min-width:901px){aside.show{display:block;position:sticky;top:14px;width:260px}}
 @media(max-width:900px){aside.show{display:block;border-top:1px solid var(--rule);padding-top:20px}}
@@ -99,13 +99,13 @@ aside p{color:var(--mute);margin:0;font-size:13.5px}
   </dl>
   <h2>Edit block</h2>
   <dl>
-    <dt><kbd>Enter</kbd><kbd>e</kbd><kbd>F2</kbd><kbd>i</kbd></dt><dd>Edit block Markdown</dd>
+    <dt><span><kbd>Enter</kbd><kbd>e</kbd></span><span><kbd>F2</kbd><kbd>i</kbd></span></dt><dd>Edit block Markdown</dd>
     <dt><kbd>Ctrl</kbd><kbd>Enter</kbd></dt><dd>Keep changes</dd>
     <dt><kbd>Esc</kbd></dt><dd>Discard changes</dd>
   </dl>
   <h2>Edit</h2>
   <dl>
-    <dt><kbd>Del</kbd><kbd>⌫</kbd><kbd>d</kbd><kbd>x</kbd></dt><dd>Delete block</dd>
+    <dt><span><kbd>Del</kbd><kbd>⌫</kbd></span><span><kbd>d</kbd><kbd>x</kbd></span></dt><dd>Delete block</dd>
     <dt><kbd>o</kbd></dt><dd>New block below</dd>
     <dt><kbd>O</kbd></dt><dd>New block above</dd>
     <dt><kbd>y</kbd></dt><dd>Duplicate block</dd>
