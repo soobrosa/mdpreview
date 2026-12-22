@@ -1,0 +1,23 @@
+#!/bin/bash
+# Helper for the MD Preview applet: opens markdown files in ~/Desktop/mde.html.
+# `open` strips both #fragments and ?query from file:// URLs, so the URL can't
+# carry the document. Instead we rewrite ~/Desktop/.mdp-payload.js (a static
+# <script src> in mde.html) with the doc, then open the editor. The payload must
+# live next to mde.html: file:// subresources load only from the same directory.
+MDE="$HOME/Desktop/mde.html"
+PAYLOAD="$HOME/Desktop/.mdp-payload.js"
+[ -f "$MDE" ] || { osascript -e 'display alert "MD Preview" message "mde.html not found on Desktop"'; exit 1; }
+for f in "$@"; do
+  [ -f "$f" ] || continue
+  /usr/bin/python3 - "$f" "$PAYLOAD" <<'PY' || exit 1
+import sys, os, json, subprocess
+path, payload_path = sys.argv[1], sys.argv[2]
+with open(path, encoding="utf-8", errors="replace") as fh:
+    md = fh.read()
+doc = json.dumps({"name": os.path.basename(path), "md": md, "dirty": False})
+# </script> inside the string would close the tag early; escape < defensively
+open(payload_path, "w").write("window.__MDPREVIEW__ = %s;\n" % doc.replace("<", "\\u003c"))
+subprocess.run(["/usr/bin/open", "file:///Users/soobrosa/Desktop/mde.html"])
+PY
+  sleep 1
+done
