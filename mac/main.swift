@@ -275,7 +275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         case .alertFirstButtonReturn:      // Save, then close
             webView.evaluateJavaScript("window.mde.markdown()") { result, _ in
                 let md = result as? String ?? ""
-                if let url = self.openURL {
+                if self.openURL != nil {
                     self.nativeSave(name: self.currentName, md: md, confirm: false, thenClose: true)
                 } else {
                     let panel = NSSavePanel()
