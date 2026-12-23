@@ -61,11 +61,12 @@ button.pri{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#
 .pdot{color:var(--acc)}
 .phead .px{min-height:24px;padding:0 8px;font-size:13px;border-radius:6px;display:none}
 body.multi .phead .px{display:inline-block}
-.addcol{display:flex;flex-direction:column;gap:6px;align-items:center;min-width:44px;padding-top:52px}
+.addcol{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:44px;align-self:stretch}
 body.multi .wrap{padding-top:58px}
-.addcol button{min-height:44px;width:44px;padding:0;font-size:22px;border-style:dashed;border-radius:10px;color:var(--mute)}
-.addcol small{color:var(--mute);font-size:12px}
-@media(max-width:900px){.cols{grid-template-columns:1fr}.addcol{flex-direction:row;min-width:0;padding:4px 0}}
+.addcol button{min-height:64px;width:44px;height:64px;padding:0;font-size:26px;border:0;background:none;color:var(--mute);border-radius:10px}
+.addcol button:hover:not(:disabled){background:color-mix(in srgb,var(--rule) 45%,transparent);border:0;color:var(--ink)}
+.addcol button:focus-visible{outline:2px solid var(--acc)}
+@media(max-width:900px){.cols{grid-template-columns:1fr}.addcol{flex-direction:row;min-width:0;padding:4px 0;align-self:auto}}
 .pbody{background:var(--paper);border-radius:12px;padding:clamp(16px,3.5vw,44px) clamp(10px,3vw,40px);max-width:820px;width:100%;margin:0 auto;outline:none}
 body.multi .pbody{max-height:calc(100dvh - 170px);overflow-y:auto;overscroll-behavior:contain}
 .b{position:relative;padding:6px 14px;margin:2px 0;border-radius:8px;font:17px/1.65 "Source Serif 4",Georgia,serif;cursor:pointer;scroll-margin:16px 0 70px;transition:background .12s}
@@ -261,10 +262,11 @@ function buildPanes() {
   const add = document.createElement('div'); add.className = 'addcol';
   const ab = document.createElement('button'); ab.type = 'button'; ab.textContent = '+'; ab.disabled = docs.length >= MAXP;
   ab.title = docs.length >= MAXP ? 'Three panes is the limit' : 'Open a .md file in a new pane';
+  ab.setAttribute('aria-label', 'Open a .md file in a new pane');
   ab.onclick = () => $('#fileadd').click();
   add.addEventListener('dragover', e => { if (docs.length < MAXP) e.preventDefault(); });
   add.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); document.body.classList.remove('drop'); if (e.dataTransfer.files.length) addPanes(e.dataTransfer.files); });
-  add.append(ab, Object.assign(document.createElement('small'), { textContent: 'open' }));
+  add.append(ab);
   cols.append(add);
   document.body.classList.toggle('multi', docs.length > 1);
   status();
