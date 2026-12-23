@@ -27,8 +27,7 @@ no "Open Anyway" button, so the `xattr` command is the reliable path.
 
 ## 2. Share the source (technical recipients, no Gatekeeper at all)
 
-Invite them to the private repo (GitHub → Settings → Collaborators) or make
-it public. They run:
+The repo is public: https://github.com/soobrosa/mdpreview. They run:
 
 ```bash
 git clone git@github.com:soobrosa/mdpreview.git

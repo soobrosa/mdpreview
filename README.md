@@ -22,9 +22,12 @@ locally are not quarantined — no Gatekeeper warnings.
 
 ## Share it
 
-`build/package.sh` produces **`build/MD Preview.zip`** (app + install notes).
-The app is ad-hoc signed, so people who *download* the zip must run one
-command after unzipping:
+The repo is public (https://github.com/soobrosa/mdpreview), so technical
+users can clone and build — locally-built apps get no Gatekeeper warnings.
+
+For everyone else, `build/package.sh` produces **`build/MD Preview.zip`**
+(app + install notes). The app is ad-hoc signed, so people who *download*
+the zip must run one command after unzipping:
 
 ```bash
 xattr -dr com.apple.quarantine ~/Applications/MD\ Preview.app
