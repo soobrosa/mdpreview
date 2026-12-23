@@ -53,7 +53,21 @@ button.pri{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#
 <style>
 .wrap{max-width:1240px;margin:0 auto;padding:20px max(3vw,14px) 90px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:40px;align-items:start}
 @media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}}
-#doc{background:var(--paper);border-radius:12px;padding:clamp(16px,3.5vw,44px) clamp(10px,3vw,40px);max-width:820px;width:100%;justify-self:center;outline:none}
+.cols{display:grid;grid-template-columns:repeat(var(--n,1),minmax(0,1fr)) auto;gap:18px;align-items:start}
+.pane{display:flex;flex-direction:column;min-width:0}
+.phead{display:flex;gap:8px;align-items:baseline;font-size:13.5px;color:var(--mute);padding:0 6px 6px;min-height:26px}
+.pane.act .phead{color:var(--ink);font-weight:600}
+.ptitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.pdot{color:var(--acc)}
+.phead .px{min-height:24px;padding:0 8px;font-size:13px;border-radius:6px;display:none}
+body.multi .phead .px{display:inline-block}
+.addcol{display:flex;flex-direction:column;gap:6px;align-items:center;min-width:44px;padding-top:52px}
+body.multi .wrap{padding-top:58px}
+.addcol button{min-height:44px;width:44px;padding:0;font-size:22px;border-style:dashed;border-radius:10px;color:var(--mute)}
+.addcol small{color:var(--mute);font-size:12px}
+@media(max-width:900px){.cols{grid-template-columns:1fr}.addcol{flex-direction:row;min-width:0;padding:4px 0}}
+.pbody{background:var(--paper);border-radius:12px;padding:clamp(16px,3.5vw,44px) clamp(10px,3vw,40px);max-width:820px;width:100%;margin:0 auto;outline:none}
+body.multi .pbody{max-height:calc(100dvh - 170px);overflow-y:auto;overscroll-behavior:contain}
 .b{position:relative;padding:6px 14px;margin:2px 0;border-radius:8px;font:17px/1.65 "Source Serif 4",Georgia,serif;cursor:pointer;scroll-margin:16px 0 70px;transition:background .12s}
 .b:hover{background:color-mix(in srgb,var(--sel) 55%,transparent)}
 .b.on{background:var(--sel);box-shadow:inset 0 0 0 1.5px var(--acc)}
@@ -73,10 +87,11 @@ button.pri{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#
 .b textarea{display:block;width:100%;resize:none;border:0;outline:0;background:transparent;color:var(--ink);font:15px/1.6 "IBM Plex Mono",monospace;padding:0;overflow:hidden}
 .edhint{display:block;margin-top:6px;font:12.5px "IBM Plex Sans",sans-serif;color:var(--mute)}
 .empty{color:var(--mute);text-align:center;padding:40px 0;font:16px "IBM Plex Sans",sans-serif}
-.drop #doc{box-shadow:0 0 0 3px var(--acc)}
+.drop .pane.act .pbody{box-shadow:0 0 0 3px var(--acc)}
 </style>
 <main class="wrap">
-<div id="doc" tabindex="0" aria-label="Document blocks. Use arrow keys to move between paragraphs."></div>
+<div class="cols" id="cols" style="--n:1" aria-label="Open documents"></div>
+<input type="file" id="fileadd" accept=".md,.markdown,.txt,text/markdown,text/plain" multiple hidden>
 
 <style>
 aside{display:none;font-size:14px}
@@ -113,6 +128,13 @@ aside p{color:var(--mute);margin:0;font-size:13.5px}
     <dt><kbd>u</kbd><kbd>⌘</kbd><kbd>Z</kbd></dt><dd>Undo</dd>
     <dt><kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd></dt><dd>Redo</dd>
   </dl>
+  <h2>Panes</h2>
+  <dl>
+    <dt><kbd>←</kbd><kbd>→</kbd><span><kbd>h</kbd><kbd>l</kbd></span></dt><dd>Switch pane</dd>
+    <dt><kbd>⇧</kbd><kbd>H</kbd><kbd>L</kbd></dt><dd>Move block to prev/next pane</dd>
+    <dt><kbd>+</kbd></dt><dd>Open a file in a new pane (max 3)</dd>
+    <dt><kbd>×</kbd></dt><dd>Close pane</dd>
+  </dl>
   <h2>Files</h2>
   <dl>
     <dt><kbd>⌘</kbd><kbd>S</kbd></dt><dd>Save (asks first)</dd>
@@ -146,7 +168,8 @@ aside p{color:var(--mute);margin:0;font-size:13.5px}
 <script>
 {
 const $ = s => document.querySelector(s);
-const doc = $('#doc'), KEY = 'md-block-editor:v1';
+const KEY = 'md-block-editor:v1';
+let doc = null;   // the focused pane's body; reassigned by buildPanes()
 const SAMPLE = `# Field notes
 
 This is a sample document, so you can try the keys before opening your own file.
@@ -164,11 +187,167 @@ Press **Enter** to open a block's Markdown. Change it, then press **Ctrl+Enter**
 - Lists stay together as one block
 - so you can delete or move a whole list at once
 
-Use **Alt+↑** and **Alt+↓** to move this paragraph up or down. When you're done, **Save** writes your changes back over the file you opened — it asks first.`;
+Use **Alt+↑** and **Alt+↓** to move this paragraph up or down. When you're done, **Save** writes your changes back over the file you opened — it asks first.
+
+## Side by side
+
+Press the **+** on the right (or drop a file onto it) to open another document in a column — up to three. Switch panes with **←/→** or **h/l**, and lift a paragraph into the neighbouring document with **⇧H** / **⇧L**, or just drag it across.`;
 
 let blocks = [], sel = 0, editing = -1, isNew = false, name = 'untitled.md', dirty = false, defs = '';
-const undo = [], redo = [], cache = new Map();
+let undo = [], redo = [], cache = new Map();
 let downloads = null;
+
+// --- Panes: up to three side-by-side documents. One pane is focused and owns
+// --- the editing state above; switching panes swaps that state in place, so
+// --- all the single-document logic keeps working unchanged.
+const MAXP = 3;
+let docs = [], cur = 0, dragBlock = -1;
+function newDoc(nm = 'untitled.md', md = '', dr = false) { return { name: nm, md, dirty: dr, sel: 0, scrollTop: 0, undo: [], redo: [], pt: null, pd: null }; }
+docs = [newDoc()];
+
+function serialize() {
+  const d = docs[cur]; d.md = joined(); d.dirty = dirty; d.sel = sel; d.scrollTop = doc ? doc.scrollTop : 0; d.undo = undo; d.redo = redo;
+}
+function renderStatic(d, b) {
+  if (!b) return;
+  const bl = split(d.md), keep = defs;
+  defs = bl.filter(x => !x.startsWith('---') && isMeta(x)).join('\n');
+  b.innerHTML = bl.length ? bl.map((x, i) => `<section class="b" data-i="${i}">${html(x)}</section>`).join('') : '<p class="empty">Empty document</p>';
+  defs = keep;
+}
+function attachBody(b, i) {
+  b.addEventListener('mousedown', e => {
+    if (e.target.closest('textarea')) return;
+    if (i !== cur) { const s = e.target.closest('.b'); focusPane(i, s ? +s.dataset.i : -1); return; }
+    if (editing >= 0) { e.preventDefault(); commit(); }
+    const s = e.target.closest('.b'); if (s) setSel(+s.dataset.i);
+    doc.focus({ preventScroll: true });
+  });
+  b.addEventListener('dblclick', e => { if (i === cur && !e.target.closest('textarea') && e.target.closest('.b')) edit(); });
+  b.addEventListener('dragstart', e => {
+    if (i !== cur) return;
+    const s = e.target.closest('.b'); if (!s) return;
+    dragBlock = +s.dataset.i;
+    e.dataTransfer.setData('application/x-mde-block', String(dragBlock));
+    e.dataTransfer.effectAllowed = 'move';
+  });
+  b.addEventListener('dragover', e => { if (i !== cur && (dragBlock >= 0 || [...e.dataTransfer.types].includes('Files'))) e.preventDefault(); });
+  b.addEventListener('drop', e => {
+    if (i === cur) return;
+    e.preventDefault(); e.stopPropagation(); document.body.classList.remove('drop');
+    if ([...e.dataTransfer.types].includes('application/x-mde-block')) dropBlock(i, e);
+    else if (e.dataTransfer.files[0]) openIntoPane(i, e.dataTransfer.files[0]);
+  });
+}
+function buildPanes() {
+  const cols = $('#cols'); cols.style.setProperty('--n', docs.length);
+  cols.innerHTML = ''; doc = null;
+  docs.forEach((d, i) => {
+    const p = document.createElement('div'); p.className = 'pane' + (i === cur ? ' act' : ' off');
+    const h = document.createElement('div'); h.className = 'phead';
+    const t = document.createElement('span'); t.className = 'ptitle';
+    const dot = document.createElement('span'); dot.className = 'pdot';
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'px'; x.textContent = '×'; x.title = 'Close pane';
+    x.onclick = ev => { ev.stopPropagation(); closePane(i); };
+    h.append(t, dot, x);
+    const b = document.createElement('div'); b.className = 'pbody'; b.tabIndex = 0;
+    b.setAttribute('aria-label', 'Document blocks. Use arrow keys to move between paragraphs.');
+    if (i === cur) { b.id = 'doc'; doc = b; }
+    else renderStatic(d, b);
+    p.append(h, b); cols.append(p);
+    d.pt = t; d.pd = dot;
+    attachBody(b, i);
+  });
+  const add = document.createElement('div'); add.className = 'addcol';
+  const ab = document.createElement('button'); ab.type = 'button'; ab.textContent = '+'; ab.disabled = docs.length >= MAXP;
+  ab.title = docs.length >= MAXP ? 'Three panes is the limit' : 'Open a .md file in a new pane';
+  ab.onclick = () => $('#fileadd').click();
+  add.addEventListener('dragover', e => { if (docs.length < MAXP) e.preventDefault(); });
+  add.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); document.body.classList.remove('drop'); if (e.dataTransfer.files.length) addPanes(e.dataTransfer.files); });
+  add.append(ab, Object.assign(document.createElement('small'), { textContent: 'open' }));
+  cols.append(add);
+  document.body.classList.toggle('multi', docs.length > 1);
+  status();
+}
+function focusPane(i, pick = -1) {
+  if (i === cur || i < 0 || i >= docs.length) return;
+  if (editing >= 0) commit();
+  serialize();
+  cur = i;
+  const d = docs[i];
+  blocks = split(d.md); editing = -1; name = d.name; dirty = d.dirty;
+  sel = Math.max(0, Math.min(d.sel || 0, Math.max(0, blocks.length - 1)));
+  undo = d.undo || []; redo = d.redo || [];
+  post({ kind: 'doc', name, dirty });
+  buildPanes(); render();
+  doc.scrollTop = d.scrollTop || 0;
+  if (pick >= 0) setSel(pick);
+  doc.focus({ preventScroll: true });
+}
+const switchPane = d => focusPane(cur + d);
+function closePane(i) {
+  if (docs.length <= 1) return say('This is the only pane');
+  if (docs[i].dirty && !confirmReplace('Close again within 5 s to discard them.')) return;
+  const was = docs[i].name, act = i === cur;
+  if (act && editing >= 0) { editing = -1; isNew = false; }
+  docs.splice(i, 1);
+  if (i < cur) cur--;
+  cur = Math.min(cur, docs.length - 1);
+  if (act) {
+    const d = docs[cur];
+    blocks = split(d.md); name = d.name; dirty = d.dirty; undo = d.undo || []; redo = d.redo || []; editing = -1;
+    sel = Math.max(0, Math.min(d.sel || 0, Math.max(0, blocks.length - 1)));
+    post({ kind: 'doc', name, dirty });
+  }
+  buildPanes(); render();
+  doc.scrollTop = docs[cur].scrollTop || 0;
+  doc.focus({ preventScroll: true });
+  say(`Closed ${was}`);
+}
+async function addPanes(fl) {
+  const files = [...fl].slice(0, MAXP - docs.length);
+  if (!files.length) return say('Three panes is the limit');
+  for (const f of files) docs.push(newDoc(f.name, await f.text()));
+  serialize();
+  focusPane(docs.length - 1);
+  say(files.length > 1 ? `Opened ${files.length} documents in new panes` : `Opened ${files[0].name} in a new pane`);
+}
+async function openIntoPane(j, f) {
+  if (j === cur) return openFile(f);
+  const md = await f.text();
+  if (docs[j].dirty && !confirmReplace()) return;
+  docs[j].name = f.name; docs[j].md = md; docs[j].dirty = false; docs[j].sel = 0;
+  renderStatic(docs[j], $('#cols').children[j]?.querySelector('.pbody'));
+  status(); say(`Opened ${f.name} in pane ${j + 1}`);
+}
+function pushBlock(j, b, at) {
+  const tb = split(docs[j].md);
+  tb.splice(Math.min(Math.max(at, 0), tb.length), 0, b);
+  docs[j].md = tb.join('\n\n') + '\n'; docs[j].dirty = true;
+  renderStatic(docs[j], $('#cols').children[j]?.querySelector('.pbody'));
+}
+function moveBlockToPane(j) {
+  if (!blocks.length) return;
+  if (j === cur) return;
+  if (j < 0 || j >= docs.length) return say('No pane there');
+  if (editing >= 0) commit();
+  const at = sel;
+  snap(); const b = blocks.splice(sel, 1)[0];
+  if (sel >= blocks.length) sel = Math.max(0, blocks.length - 1);
+  changed(); pushBlock(j, b, at); status(); render();
+  say(`Block moved to ${docs[j].name}`);
+}
+function dropBlock(j, e) {
+  const i = dragBlock; dragBlock = -1;
+  if (i < 0 || j === cur || !blocks[i]) return;
+  if (editing >= 0) commit();
+  const target = e.target.closest('.b');
+  const at = target ? +target.dataset.i : blocks.length;
+  snap(); const b = blocks.splice(i, 1)[0];
+  if (sel >= blocks.length) sel = Math.max(0, blocks.length - 1);
+  changed(); pushBlock(j, b, at); status(); render();
+  say(`Block moved to ${docs[j].name}`);
+}
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const isMeta = b => /^---\n[\s\S]*\n---$/.test(b) || /^\s{0,3}\[[^\]]+\]:\s*\S+/.test(b) && b.split('\n').every(l => /^\s{0,3}\[[^\]]+\]:/.test(l) || /^\s+\S/.test(l));
@@ -205,7 +384,7 @@ function render() {
   refreshDefs();
   if (!blocks.length) { doc.innerHTML = '<p class="empty">The document is empty. Press <kbd>o</kbd> to add a block, or open a file.</p>'; status(); return; }
   sel = Math.max(0, Math.min(sel, blocks.length - 1));
-  doc.innerHTML = blocks.map((b, i) => `<section class="b${i === sel ? ' on' : ''}" data-i="${i}">${i === editing ? '' : html(b)}</section>`).join('');
+  doc.innerHTML = blocks.map((b, i) => `<section class="b${i === sel ? ' on' : ''}" draggable="true" data-i="${i}">${i === editing ? '' : html(b)}</section>`).join('');
   if (editing >= 0) {
     const s = doc.children[editing]; s.classList.add('ed');
     const ta = document.createElement('textarea'); ta.value = blocks[editing]; ta.spellcheck = true; ta.setAttribute('aria-label', 'Block Markdown');
@@ -224,16 +403,20 @@ function setSel(i) {
   doc.children[sel]?.classList.remove('on'); sel = i; doc.children[sel]?.classList.add('on'); status(); show();
 }
 function status() {
-  $('#pos').textContent = blocks.length ? `Block ${sel + 1} of ${blocks.length}` : 'No blocks';
+  $('#pos').textContent = (blocks.length ? `Block ${sel + 1} of ${blocks.length}` : 'No blocks') + (docs.length > 1 ? ` · pane ${cur + 1}/${docs.length}` : '');
   $('#fname').textContent = name; $('#dirty').textContent = dirty ? 'edited' : '';
   $('#bUndo').disabled = !undo.length; $('#bRedo').disabled = !redo.length;
+  docs.forEach((d, i) => { if (d.pt) { d.pt.textContent = i === cur ? name : d.name; d.pd.textContent = (i === cur ? dirty : d.dirty) ? '●' : ''; } });
 }
 let msgT; function say(t) { $('#msg').textContent = t; clearTimeout(msgT); msgT = setTimeout(() => $('#msg').textContent = '', 2600); }
 
 let saveT;
 const native = () => window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.mde;
 const post = m => { if (native()) window.webkit.messageHandlers.mde.postMessage(m); };
-function persist() { try { localStorage.setItem(KEY, JSON.stringify({ name, md: joined(), dirty })); } catch (e) {} }
+function persist() {
+  serialize();
+  try { localStorage.setItem(KEY, JSON.stringify({ v: 2, cur, docs: docs.map(d => ({ name: d.name, md: d.md, dirty: d.dirty, sel: d.sel })) })); } catch (e) {}
+}
 function changed() { dirty = true; clearTimeout(saveT); saveT = setTimeout(persist, 300); post({ kind: 'dirty', dirty: true }); }
 function snap() { undo.push({ b: blocks.slice(), s: sel }); if (undo.length > 300) undo.shift(); redo.length = 0; }
 function doUndo() { if (!undo.length) return say('Nothing to undo'); redo.push({ b: blocks.slice(), s: sel }); const x = undo.pop(); blocks = x.b; sel = x.s; changed(); render(); say('Undone'); }
@@ -315,10 +498,11 @@ async function save() {
 }
 
 function load(md, fname, fromFile) {
-  blocks = split(md); sel = 0; editing = -1; undo.length = 0; redo.length = 0; name = fname || 'untitled.md'; dirty = false;
-  if (fromFile) { try { localStorage.setItem(KEY, JSON.stringify({ name, md: joined(), dirty: false })); } catch (e) {} }
+  blocks = split(md); sel = 0; editing = -1; undo = []; redo = []; name = fname || 'untitled.md'; dirty = false;
+  Object.assign(docs[cur], { name, md: joined(), dirty: false, sel: 0, undo, redo });
+  if (fromFile) persist();
   post({ kind: 'doc', name, dirty: false });
-  render(); doc.focus({ preventScroll: true });
+  buildPanes(); render(); doc.focus({ preventScroll: true });
 }
 function openFile(f) {
   if (!f) return;
@@ -326,17 +510,10 @@ function openFile(f) {
   const r = new FileReader(); r.onload = () => { load(String(r.result), f.name, true); say(`Opened ${f.name} · ${blocks.length} blocks`); }; r.readAsText(f);
 }
 let armed = 0;
-function confirmReplace() {
+function confirmReplace(msg) {
   if (Date.now() - armed < 5000) return true;
-  armed = Date.now(); say('You have unsaved edits. Open again within 5 s to replace them.'); return false;
+  armed = Date.now(); say('You have unsaved edits. ' + (msg || 'Open again within 5 s to replace them.')); return false;
 }
-
-doc.addEventListener('mousedown', e => {
-  if (e.target.closest('textarea')) return;
-  const s = e.target.closest('.b'); if (editing >= 0) { e.preventDefault(); commit(); }
-  if (s) { setSel(+s.dataset.i); } doc.focus({ preventScroll: true });
-});
-doc.addEventListener('dblclick', e => { if (!e.target.closest('textarea') && e.target.closest('.b')) edit(); });
 
 function toggleHelp() { $('#help').classList.toggle('show'); document.body.classList.toggle('helpshown'); }
 
@@ -353,7 +530,8 @@ document.addEventListener('keydown', e => {
     const l = k.toLowerCase();
     if (l === 'z' && !e.shiftKey) doUndo(); else if (l === 'z' && e.shiftKey) doRedo();
     else if (k === 'ArrowUp') setSel(0); else if (k === 'ArrowDown') setSel(blocks.length - 1);
-    else if (l === 's') save(); else if (l === 'o') $('#file').click(); else return;
+    else if (l === 's') save(); else if (l === 'o') $('#file').click();
+    else if (l === 'w') closePane(cur); else return;
     e.preventDefault(); return;
   }
   if (k === 'Tab' && !e.shiftKey) { e.preventDefault(); toggleHelp(); return; }
@@ -361,7 +539,9 @@ document.addEventListener('keydown', e => {
   const alt = e.altKey;
   const map = {
     ArrowDown: () => alt ? move(1) : setSel(sel + 1), ArrowUp: () => alt ? move(-1) : setSel(sel - 1),
+    ArrowLeft: () => switchPane(-1), ArrowRight: () => switchPane(1),
     j: () => setSel(sel + 1), k: () => setSel(sel - 1), J: () => move(1), K: () => move(-1),
+    h: () => switchPane(-1), l: () => switchPane(1), H: () => moveBlockToPane(cur - 1), L: () => moveBlockToPane(cur + 1),
     g: () => setSel(0), G: () => setSel(blocks.length - 1),
     Delete: del, Backspace: del, d: del, x: del,
     Enter: edit, e: edit, F2: edit, i: edit,
@@ -373,6 +553,7 @@ document.addEventListener('keydown', e => {
 
 $('#bOpen').onclick = () => $('#file').click();
 $('#file').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; };
+$('#fileadd').onchange = e => { addPanes(e.target.files); e.target.value = ''; };
 $('#bUndo').onclick = doUndo; $('#bRedo').onclick = doRedo;
 $('#bCopy').onclick = () => copyText(joined(), 'Markdown');
 $('#bSave').onclick = save;
@@ -399,8 +580,21 @@ if (pw) { try { load(pw.md, pw.name, true); } catch (e) {} }
 
 let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
 if (!hm && !pw) {
-  if (saved && typeof saved.md === 'string') { load(saved.md, saved.name, false); dirty = !!saved.dirty; status(); say('Restored your last document'); }
-  else { load(SAMPLE, 'sample.md', false); say('Sample text loaded · open your own .md file'); }
+  let msg = 'Sample text loaded · open your own .md file';
+  if (saved && Array.isArray(saved.docs) && saved.docs.length) {
+    docs = saved.docs.map(d => newDoc(d.name, d.md, !!d.dirty));
+    cur = Math.max(0, Math.min(saved.cur || 0, docs.length - 1));
+    msg = docs.length > 1 ? `Restored ${docs.length} documents` : 'Restored your last document';
+  } else if (saved && typeof saved.md === 'string') {   // pre-panes format
+    docs = [newDoc(saved.name, saved.md, !!saved.dirty)]; cur = 0;
+    msg = 'Restored your last document';
+  } else {
+    docs = [newDoc('sample.md', SAMPLE)]; cur = 0;
+  }
+  const d0 = docs[cur], dr0 = d0.dirty, s0 = d0.sel;
+  load(d0.md, d0.name, false);
+  dirty = dr0; docs[cur].dirty = dr0; sel = Math.max(0, Math.min(s0 || 0, Math.max(0, blocks.length - 1)));
+  status(); say(msg);
 }
 
 // Native-app bridge: the Mac shell injects documents and reads the Markdown
