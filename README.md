@@ -46,8 +46,8 @@ via `Tab`:
 
 - Move: arrows or `k`/`j`, `⌘↑/⌘↓` or `g`/`G` first/last, `Alt↑/↓` move block
 - Panes: **+** on the right opens another `.md` in a side-by-side column
-  (max 3); `←/→` or `h`/`l` switch panes, `⇧H`/`⇧L` (or drag) move a block
-  between documents, `×` closes a pane
+  (max 3); `←/→` or `h`/`l` switch panes, `⇧H`/`⇧L`, `⌥⇧←/→` or `⌘⇧←/→`
+  move a block between documents (drag works too), `×` closes a pane
 - Edit: `Enter` (raw Markdown), `Ctrl+Enter` keep / `Esc` discard
 - Change: `Del`/`d` delete, `o`/`O` new block, `y` duplicate, `m` merge,
   `u`/`⌘Z` undo, `⇧⌘Z` redo
