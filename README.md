@@ -49,8 +49,9 @@ via `Tab`:
   (max 3); `←/→` or `h`/`l` switch panes, `⇧H`/`⇧L`, `⌥⇧←/→` or `⌘⇧←/→`
   move a block between documents (drag works too), `×` closes a pane
 - Edit: `Enter` (raw Markdown), `Ctrl+Enter` keep / `Esc` discard
-- Change: `Del`/`d` delete, `o`/`O` new block, `y` duplicate, `m` merge,
-  `u`/`⌘Z` undo, `⇧⌘Z` redo
+- Change: `Del`/`d` delete, `x` cut, `o`/`O` new block, `y` duplicate, `m` merge,
+  `u`/`⌘Z` undo, `⇧⌘Z` redo, `⌘C` copy block as Markdown, `⌘V` paste Markdown
+  as blocks
 
 Documents autosave to localStorage; open/drop a `.md` to load it. Saving
 writes back over the file you opened (native app) or saves a same-named copy
