@@ -1,6 +1,6 @@
 # Plan: MD Preview as a real Mac app
 
-Status: **M1–M4 shipped** — the native app is the primary MD Preview
+Status: **M1–M5 shipped** — the native app is the primary MD Preview
 (`~/Applications/MD Preview.app`); the droplet sources stay in `app/` as the
 legacy browser path. See "Shipped" below for what each milestone delivered.
 
@@ -13,8 +13,28 @@ legacy browser path. See "Shipped" below for what each milestone delivered.
   native overwrite alert → write to the opened file's real path; `⌘O` native
   open panel. Headless smoke test: `MDPREVIEW_SELFTEST=<file>` runs the full
   editor→native save loop with no dialogs.
-- **M3** — `mac/Assets/AppIcon.icns`, bundle registration (Alternate handler),
-  installed as `~/Applications/MD Preview.app`.
+- **M3** — `mac/Assets/AppIcon.icns`, bundle registration, installed as
+  `~/Applications/MD Preview.app`. Amendment (Dec 26): the doc-type claim is
+  `LSHandlerRank = Default` for `net.daringfireball.markdown` (was
+  Alternate) — the retired droplet had been squatting on the `.md`
+  association, making double-clicks go nowhere; it was unregistered with
+  `lsregister -u` and MD Preview is now the default `.md` handler.
+- **M4** — reopen in place (odoc events before the window exists are queued;
+  that race was a real EXC_BREAKPOINT crash), untitled documents via
+  `⌘N`, native Save/Cancel/Don't-Save panel on close and quit, window title
+  with `— Edited` state.
+- **M5 — panes** (editor-side, Dec 23–25): up to three side-by-side
+  documents. The **+** floats in the gutter right of the content, centered
+  in the viewport; it opens files into new panes (also accepts drops). One
+  pane is focused and owns the single-document editing state — switching
+  panes swaps that state in place, so the classic engine is untouched.
+  Switch panes with `←/→` or `h`/`l`; move the selected block into the
+  prev/next pane with `⇧H`/`⇧L`, `⌥⇧←/→`, `⌘⇧←/→`, or drag & drop; `×`
+  closes a pane (dirty-confirm). All panes persist via localStorage (v2
+  format; old single-doc saves migrate). The native bridge keeps working on
+  the focused pane: `mde.load`/⌘O/open events replace the focused
+  document, so the shell stays single-file — multi-file opens filling
+  panes is future work.
 
 Status: proposal for the remaining work; see M4 at the bottom. The current
 setup (AppleScript droplet + bash helper + Safari tab) works;
@@ -104,10 +124,13 @@ behavior. Nothing else in the editor changes.
 3. **M3 — app identity:** icon, dock name, Finder open-with registration, window-frame
    persistence. Then delete the Desktop dependency: helper and `.mdp-payload.js` stay
    only for the legacy browser path (or get retired).
-4. **M4 — polish (optional):** open the *same* file on repeat launches updates in place
+4. **M4 — polish:** open the *same* file on repeat launches updates in place
    (no new window), `hashchange`-style "open another .md reuses the tab" equivalent,
    untitled-document handling, confirm-on-close when dirty (native panel instead of the
    in-page 5-second arm).
+5. **M5 — panes:** side-by-side documents (max 3) with a **+** gutter column,
+   cross-pane block moves (`⇧H`/`⇧L`, `⌥⇧←/→`, `⌘⇧←/→`, drag), per-pane
+   dirty dots, and multi-document localStorage persistence.
 
 ## Risks / notes
 
