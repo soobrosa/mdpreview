@@ -37,6 +37,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 740),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
+        // Code-created windows are released on close by default; the app keeps
+        // running and reuses this one, so that would leave a dangling pointer.
+        window.isReleasedWhenClosed = false
         window.contentView = webView
         window.title = currentName
         window.minSize = NSSize(width: 640, height: 420)
@@ -97,6 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     @objc private func newDocument() {
         openURL = nil
+        showWindow()
         webView.evaluateJavaScript("window.mde.new()", completionHandler: nil)
     }
 
@@ -105,6 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     @objc private func showOpenPanel() {
+        showWindow()
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.markdown, .plainText]
         panel.beginSheetModal(for: window) { resp in
@@ -126,11 +131,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
         // The odoc event can arrive during finish-launching, before the window
         // exists (this crashed as an implicit-unwrap trap once already).
-        if window != nil {
-            window.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-        }
+        showWindow()
         flushPending()
+    }
+
+    // Dock click after the window was closed.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { showWindow() }
+        return true
+    }
+
+    private func showWindow() {
+        guard window != nil else { return }
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     private func inject(name: String, md: String, url: URL?) {
